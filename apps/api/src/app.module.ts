@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { RecoveryModule } from './recovery/recovery.module';
 import { ProfileModule } from './profile/profile.module';
 import { StaffModule } from './staff/staff.module';
+import { LaundryModule } from './laundries/laundry.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { StaffModule } from './staff/staff.module';
     RecoveryModule,
     ProfileModule,
     StaffModule,
+    LaundryModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],

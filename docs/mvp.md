@@ -128,8 +128,8 @@ TypeScript en `apps/mobile`; NestJS 11 y TypeScript en `apps/api`; PostgreSQL 17
 en Compose; monorepo pnpm 12.21.0. Desarrollo en Windows 11 con Docker Desktop,
 Docker Compose y Compose Watch; imagen de desarrollo con Node 24.14.0.
 
-Watch sincroniza el código de API, las migraciones SQL y la app móvil y sus
-recursos. La API se conecta a PostgreSQL con `pg`, pool y migraciones versionadas;
+Watch sincroniza el código de API, las migraciones SQL, el panel administrativo
+y la app móvil y sus recursos. La API se conecta a PostgreSQL con `pg`, pool y migraciones versionadas;
 el esquema inicial cubre cuentas, lavanderías y membresías. El modelo aprobado
 usa solo `OWNER`/`STAFF` como roles de lavandería; la migración histórica inicial
 incluía `MANAGER`; la migración `007_laundry_membership_roles.sql` ya migra esas membresías a `STAFF` y deja el enum vigente con `OWNER`/`STAFF`, sin editar la inicial. No hay ORM ni pasarela
@@ -142,8 +142,9 @@ en [decisiones de autenticación](decisiones-autenticacion.md).
 
 **Decisión de producto para el alcance inicial:** la aplicación Expo atenderá a
 clientes y lavanderías mediante roles; habrá un panel web administrativo
-independiente conectado a la misma API NestJS. El panel todavía no existe en el
-repositorio y su framework no está elegido. Se recomienda mantener módulos de
+independiente conectado a la misma API NestJS. El usuario eligió React + Vite +
+TypeScript el 2026-12-01; `apps/admin` incorpora la base local de acceso y control
+operativo para US-002.03. El despliegue productivo sigue pendiente. Mantener módulos de
 negocio en esa API y reutilizar contratos de datos entre clientes, sin duplicar
 reglas ni introducir microservicios.
 
@@ -178,8 +179,8 @@ reglas ni introducir microservicios.
   tarifas, franjas de recogida/devolución, cambios de dirección e intentos
   fallidos. La responsabilidad logística ya corresponde a cada lavandería;
   su representación y coordinación en el sistema siguen pendientes.
-- **Interfaces y acceso:** elegir tecnología del panel web y facultades
-  administrativas; definir estados/visibilidad pública de lavanderías y el
+- **Interfaces y acceso:** elegir despliegue productivo y facultades
+  administrativas adicionales; definir visibilidad pública de lavanderías y el
   tratamiento de usuarios con varios roles. El autorregistro con propietario
   automático ya está decidido. El panel añade una aplicación que mantener y
   verificar; compartir backend evita duplicar reglas de negocio.

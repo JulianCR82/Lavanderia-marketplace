@@ -34,12 +34,14 @@ function Navigation() {
         <Drawer.Screen name="perfil" />
         <Drawer.Screen name="sesiones" />
         <Drawer.Screen name="invitaciones" />
+        <Drawer.Screen name="registrar-lavanderia" />
         <Drawer.Protected
           guard={
             !!profile?.memberships.some((member) => member.role === "OWNER")
           }
         >
           <Drawer.Screen name="equipo" />
+          <Drawer.Screen name="mi-lavanderia" />
         </Drawer.Protected>
       </Drawer.Protected>
       <Drawer.Protected guard={!profile}>

@@ -29,7 +29,15 @@ export function AccountDrawer({
   const locked = useRef(false);
   if (!auth.profile) return null;
 
-  function navigate(route: "index" | "perfil" | "sesiones") {
+  function navigate(
+    route:
+      | "index"
+      | "perfil"
+      | "sesiones"
+      | "registrar-lavanderia"
+      | "mi-lavanderia"
+      | "equipo",
+  ) {
     navigation.navigate(route);
     navigation.closeDrawer();
   }
@@ -69,6 +77,30 @@ export function AccountDrawer({
           { route: "index", label: "Inicio", icon: "home" },
           { route: "perfil", label: "Mi perfil", icon: "person" },
           { route: "sesiones", label: "Sesiones activas", icon: "shield" },
+          ...(auth.profile.platformRole === "CUSTOMER" &&
+          auth.profile.accountKind === "CUSTOMER"
+            ? [
+                {
+                  route: "registrar-lavanderia",
+                  label: "Registrar mi lavandería",
+                  icon: "laundry",
+                } as const,
+              ]
+            : []),
+          ...(auth.profile.memberships.some((member) => member.role === "OWNER")
+            ? [
+                {
+                  route: "mi-lavanderia",
+                  label: "Mi lavandería",
+                  icon: "laundry",
+                } as const,
+                {
+                  route: "equipo",
+                  label: "Mi equipo",
+                  icon: "person",
+                } as const,
+              ]
+            : []),
         ] as const
       ).map(({ route, label, icon }) => (
         <DrawerItem

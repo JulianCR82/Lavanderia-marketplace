@@ -55,6 +55,7 @@ describe('US-001.01 registration (HTTP + SQL)', () => {
       '006_session_management.sql',
       '007_laundry_membership_roles.sql',
       '008_staff_invitations_and_account_kind.sql',
+      '009_password_reset_reservations.sql',
     ])
       await db.exec(
         readFileSync(join(__dirname, '../migrations', name), 'utf8'),
@@ -223,10 +224,16 @@ describe('US-001.01 registration (HTTP + SQL)', () => {
       await start();
       await elapseCooldown();
     }
-    await request(app.getHttpServer())
-      .post('/auth/registrations')
-      .send({ email: 'CLIENTE@example.com', password })
-      .expect(429);
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    try {
+      await request(app.getHttpServer())
+        .post('/auth/registrations')
+        .send({ email: 'CLIENTE@example.com', password })
+        .expect(429);
+      expect(hash).not.toHaveBeenCalled();
+    } finally {
+      hash.mockRestore();
+    }
     expect(sent).toHaveLength(5);
   });
 
@@ -374,13 +381,20 @@ describe('US-001.01 registration (HTTP + SQL)', () => {
       SELECT 'send','other-contact',$1,now() - interval '2 minutes' FROM generate_series(1,29)`,
       [ipKey],
     );
-    const responses = await Promise.all(
-      Array.from({ length: 8 }, (_, index) =>
-        request(app.getHttpServer())
-          .post('/auth/registrations')
-          .send({ email: `race${index}@example.com`, password }),
-      ),
-    );
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    let responses: { status: number }[];
+    try {
+      responses = await Promise.all(
+        Array.from({ length: 8 }, (_, index) =>
+          request(app.getHttpServer())
+            .post('/auth/registrations')
+            .send({ email: `race${index}@example.com`, password }),
+        ),
+      );
+      expect(hash).toHaveBeenCalledTimes(1);
+    } finally {
+      hash.mockRestore();
+    }
     expect(
       responses.filter((response) => response.status === 201),
     ).toHaveLength(1);
@@ -388,5 +402,67 @@ describe('US-001.01 registration (HTTP + SQL)', () => {
       responses.filter((response) => response.status === 429),
     ).toHaveLength(7);
     expect(sent).toHaveLength(1);
+  });
+
+  it('rejects an existing email before hashing and does not reserve a send', async () => {
+    await db.query("INSERT INTO accounts(email) VALUES('cliente@example.com')");
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    try {
+      await request(app.getHttpServer())
+        .post('/auth/registrations')
+        .send({ email: 'cliente@example.com', password })
+        .expect(409);
+      expect(hash).not.toHaveBeenCalled();
+      expect(
+        (await db.query("SELECT * FROM registration_events WHERE kind='send'"))
+          .rows,
+      ).toHaveLength(0);
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  it('rechecks duplicates after hashing without blocking another proof verification', async () => {
+    const first = await start();
+    const firstCode = sent[0].code;
+    await elapseCooldown();
+    const crypto = app.get<RegistrationCrypto>(RegistrationCrypto);
+    const original: RegistrationCrypto['hashPassword'] =
+      crypto.hashPassword.bind(crypto) as RegistrationCrypto['hashPassword'];
+    let release!: () => void;
+    let started!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const hashing = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const hash = jest
+      .spyOn(crypto, 'hashPassword')
+      .mockImplementationOnce(async (secret) => {
+        started();
+        await blocked;
+        return original(secret);
+      });
+    const second = request(app.getHttpServer())
+      .post('/auth/registrations')
+      .send({ email: 'cliente@example.com', password })
+      .then((response) => response);
+    try {
+      await hashing;
+      await check(first.registrationId, firstCode).expect(200);
+    } finally {
+      release();
+    }
+    try {
+      expect((await second).status).toBe(409);
+      expect((await db.query('SELECT * FROM accounts')).rows).toHaveLength(1);
+      expect(
+        (await db.query('SELECT * FROM registration_challenges')).rows,
+      ).toHaveLength(0);
+      expect(sent).toHaveLength(1);
+    } finally {
+      hash.mockRestore();
+    }
   });
 });

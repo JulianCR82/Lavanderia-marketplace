@@ -14,6 +14,7 @@ import { AuthService } from '../src/auth/auth.service';
 import { RegistrationCrypto } from '../src/registration/registration-crypto.service';
 import { RecoveryMailer } from '../src/recovery/recovery-mailer';
 import { RecoveryDelivery } from '../src/recovery/recovery-delivery.service';
+import { RecoveryStore } from '../src/recovery/recovery.store';
 import { registrationDatabase } from './registration-database';
 
 interface Pending {
@@ -49,6 +50,7 @@ describe('US-001.03 recovery HTTP and SQL', () => {
       '006_session_management.sql',
       '007_laundry_membership_roles.sql',
       '008_staff_invitations_and_account_kind.sql',
+      '009_password_reset_reservations.sql',
     ])
       await db.exec(
         readFileSync(join(__dirname, '../migrations', name), 'utf8'),
@@ -264,11 +266,18 @@ describe('US-001.03 recovery HTTP and SQL', () => {
       })
       .expect(400);
     await reset(proof.token, 'short').expect(400);
-    const responses = await Promise.all([
-      reset(proof.token),
-      reset(proof.token),
-    ]);
-    expect(responses.map((r) => r.status).sort()).toEqual([200, 400]);
+    await reset(proof.token, '123456789012345').expect(400);
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    try {
+      const responses = await Promise.all([
+        reset(proof.token),
+        reset(proof.token),
+      ]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 400]);
+      expect(hash).toHaveBeenCalledTimes(1);
+    } finally {
+      hash.mockRestore();
+    }
     expect(
       (await db.query('SELECT * FROM account_security_events')).rows,
     ).toHaveLength(1);
@@ -410,4 +419,189 @@ describe('US-001.03 recovery HTTP and SQL', () => {
     await app.get(RecoveryDelivery).flushNotifications();
     expect(notices).toEqual(['cliente@example.test']);
   });
+
+  it('rejects invalid, expired and stale grants before hashing', async () => {
+    const proof = await grant();
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    try {
+      await reset('x'.repeat(43)).expect(400);
+      await db.exec(
+        "UPDATE password_recovery_challenges SET grant_expires_at=now()-interval '1 second'",
+      );
+      await reset(proof.token).expect(400);
+      await db.exec(
+        "UPDATE password_recovery_challenges SET grant_expires_at=now()+interval '1 minute',credential_hash='outdated'",
+      );
+      await reset(proof.token).expect(400);
+      expect(hash).not.toHaveBeenCalled();
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  it('rejects a consumed grant before hashing', async () => {
+    const proof = await grant();
+    await reset(proof.token).expect(200);
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    try {
+      await reset(proof.token).expect(400);
+      expect(hash).not.toHaveBeenCalled();
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  it('releases the reservation after hashing fails so the valid grant can be retried', async () => {
+    const proof = await grant();
+    const hash = jest
+      .spyOn(app.get(RegistrationCrypto), 'hashPassword')
+      .mockRejectedValueOnce(new Error('private hashing failure'));
+    try {
+      const result = await reset(proof.token).expect(503);
+      expect(JSON.stringify(result.body)).not.toContain('private');
+      expect(
+        (
+          await db.query(
+            'SELECT consumed_at,reset_reservation_id,reset_reserved_until FROM password_recovery_challenges',
+          )
+        ).rows,
+      ).toEqual([
+        {
+          consumed_at: null,
+          reset_reservation_id: null,
+          reset_reserved_until: null,
+        },
+      ]);
+      await reset(proof.token).expect(200);
+      expect(hash).toHaveBeenCalledTimes(2);
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  it('rolls back a failed reset transaction and releases its reservation for retry', async () => {
+    const proof = await grant();
+    const session = (await login().expect(200)).body as {
+      sessionToken: string;
+    };
+    await db.exec(
+      'ALTER TABLE account_security_events ADD CONSTRAINT simulated_failure CHECK (false)',
+    );
+    try {
+      await reset(proof.token).expect(503);
+      expect(
+        (
+          await db.query(
+            'SELECT consumed_at,reset_reservation_id FROM password_recovery_challenges',
+          )
+        ).rows,
+      ).toEqual([{ consumed_at: null, reset_reservation_id: null }]);
+      expect(
+        (await db.query('SELECT * FROM password_recovery_notifications')).rows,
+      ).toHaveLength(0);
+      await login().expect(200);
+      await request(app.getHttpServer())
+        .get('/auth/me')
+        .auth(session.sessionToken, { type: 'bearer' })
+        .expect(200);
+    } finally {
+      await db.exec(
+        'ALTER TABLE account_security_events DROP CONSTRAINT simulated_failure',
+      );
+    }
+    await reset(proof.token).expect(200);
+  });
+
+  it('reclaims expired reservations and protects a new owner from late cleanup', async () => {
+    const proof = await grant();
+    const store = app.get(RecoveryStore);
+    const digest = app
+      .get(RegistrationCrypto)
+      .digest('password-reset-grant', proof.token);
+    const first = randomUUID(),
+      second = randomUUID();
+    expect(await store.reserveReset(digest, first)).toBe(true);
+    const hash = jest.spyOn(app.get(RegistrationCrypto), 'hashPassword');
+    try {
+      await reset(proof.token).expect(400);
+      expect(hash).not.toHaveBeenCalled();
+      await db.exec(
+        "UPDATE password_recovery_challenges SET reset_reserved_until=now()-interval '1 second'",
+      );
+      expect(await store.reserveReset(digest, second)).toBe(true);
+      await store.releaseReset(digest, first);
+      expect(
+        (
+          await db.query(
+            'SELECT reset_reservation_id FROM password_recovery_challenges',
+          )
+        ).rows,
+      ).toEqual([{ reset_reservation_id: second }]);
+      await store.releaseReset(digest, second);
+      await reset(proof.token).expect(200);
+    } finally {
+      hash.mockRestore();
+    }
+  });
+
+  it.each(['grant', 'credential', 'reservation'] as const)(
+    'revalidates %s after hashing without holding the shared SQL lock',
+    async (invalidation) => {
+      const proof = await grant();
+      const crypto = app.get<RegistrationCrypto>(RegistrationCrypto);
+      const original: RegistrationCrypto['hashPassword'] =
+        crypto.hashPassword.bind(crypto) as RegistrationCrypto['hashPassword'];
+      let release!: () => void;
+      let started!: () => void;
+      const blocked = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const hashing = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const hash = jest
+        .spyOn(crypto, 'hashPassword')
+        .mockImplementationOnce(async (secret) => {
+          started();
+          await blocked;
+          return original(secret);
+        });
+      const pending = reset(proof.token).then((response) => response);
+      try {
+        await hashing;
+        // A second HTTP operation must finish while Argon2 is paused.
+        await request(app.getHttpServer())
+          .post('/auth/recovery/resend')
+          .send({ recoveryId: proof.flow.recoveryId })
+          .expect(400);
+        if (invalidation === 'credential') {
+          await db.query(
+            'UPDATE account_credentials SET password_hash=$2 WHERE account_id=$1',
+            [account, await original(newPassword)],
+          );
+        } else if (invalidation === 'grant') {
+          await db.exec(
+            "UPDATE password_recovery_challenges SET grant_expires_at=now()-interval '1 second'",
+          );
+        } else {
+          await db.exec(
+            "UPDATE password_recovery_challenges SET reset_reserved_until=now()-interval '1 second'",
+          );
+        }
+      } finally {
+        release();
+      }
+      try {
+        expect((await pending).status).toBe(400);
+        expect(
+          (await db.query('SELECT * FROM account_security_events')).rows,
+        ).toHaveLength(0);
+        await login(
+          invalidation === 'credential' ? newPassword : originalPassword,
+        ).expect(200);
+      } finally {
+        hash.mockRestore();
+      }
+    },
+  );
 });

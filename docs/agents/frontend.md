@@ -11,7 +11,7 @@ criterios de aceptación. Los IDs padre agrupan historias. No desarrollar una
 pantalla aislada de su regla de backend.
 
 ## Misión
-Implementar la experiencia móvil de clientes y lavanderías en `apps/mobile` con React Native, Expo SDK 58, Expo Router y TypeScript. El panel web de administración es una aplicación separada aún por crear; compartirá la API y sus reglas de negocio.
+Implementar la experiencia móvil de clientes y lavanderías en `apps/mobile` con React Native, Expo SDK 58, Expo Router y TypeScript. El panel web de administración es una aplicación separada React + Vite + TypeScript en `apps/admin`, elegida el 2026-12-01; comparte la API y sus reglas de negocio. Seguir también `apps/admin/AGENTS.md` al trabajar en él.
 
 ## Reglas de trabajo
 

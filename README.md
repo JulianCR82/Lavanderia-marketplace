@@ -13,7 +13,8 @@ independientes desde el inicio.
 | --- | --- |
 | `apps/api` | API NestJS 11 y TypeScript |
 | `apps/mobile` | React Native, Expo SDK 58, TypeScript y Expo Router |
-| `compose.yaml` | PostgreSQL 17, API, Expo y reglas de Compose Watch |
+| `apps/admin` | Panel administrativo React + Vite + TypeScript |
+| `compose.yaml` | PostgreSQL 17, API, Expo, panel web y Compose Watch |
 | `Dockerfile.dev` | Imagen de desarrollo: Node 24.14.0 y pnpm 12.21.0 |
 | `pnpm-workspace.yaml` | Monorepo pnpm con aplicaciones en `apps/*` |
 
@@ -81,7 +82,7 @@ Compose publica Expo en `8081` y define:
 
 - `EXPO_PACKAGER_PROXY_URL=http://<DEV_HOST_IP>:8081`: dirección anunciada por Expo.
 - `EXPO_PUBLIC_API_URL=http://<DEV_HOST_IP>:3000`: URL pública para futuras
-  peticiones del cliente. La aplicación aún no la utiliza para consumir la API.
+  peticiones del cliente.
 
 Las variables `EXPO_PUBLIC_*` son visibles en el cliente y nunca deben contener
 secretos. Si cambia la IP, actualizar `.env` y recrear `mobile` para que tome las
@@ -97,7 +98,7 @@ docker compose up --build --watch
 ```
 
 El primer comando valida la configuración sin imprimir los valores resueltos.
-El segundo construye la imagen, inicia los tres servicios y mantiene Watch en
+El segundo construye las imágenes, inicia los cuatro servicios y mantiene Watch en
 primer plano. La API espera a que PostgreSQL esté saludable; esto **no significa**
 que NestJS ya tenga una conexión a la base de datos.
 
@@ -105,7 +106,7 @@ En otra terminal se pueden consultar estado y logs:
 
 ```powershell
 docker compose ps
-docker compose logs --tail 100 api mobile
+docker compose logs --tail 100 api mobile admin
 ```
 
 Abrir en el teléfono el enlace o QR anunciado por Expo con un cliente compatible
@@ -117,10 +118,12 @@ con SDK 58. Si no se ve el QR en los logs combinados, consultar los logs de
 | Archivos locales | Destino en el contenedor | Comportamiento |
 | --- | --- | --- |
 | `apps/api/src` | `/workspace/apps/api/src` | Sincronización; Nest observa y recompila |
+| `apps/api/migrations` | `/workspace/apps/api/migrations` | Sincronización; aplicar después con `db:migrate` |
 | `apps/mobile/src` | `/workspace/apps/mobile/src` | Sincronización; Expo procesa los cambios |
 | `apps/mobile/assets` | `/workspace/apps/mobile/assets` | Sincronización de recursos para Expo |
+| `apps/admin/src` | `/workspace/apps/admin/src` | Sincronización; Vite actualiza el panel |
 
-Las tres reglas incluyen sincronización inicial. Editar los archivos en Windows;
+Las reglas incluyen sincronización inicial. Editar los archivos en Windows;
 Watch los copia al contenedor. No hay un montaje de todo el repositorio.
 
 Los cambios en `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`,
@@ -130,7 +133,7 @@ con pnpm y guardar manifiestos/lockfile en el repositorio, detener Watch con
 `Ctrl+C`, reconstruir y recrear los servicios afectados y volver a activar Watch:
 
 ```powershell
-docker compose up -d --build --force-recreate api mobile
+docker compose up -d --build --force-recreate api mobile admin
 docker compose watch
 ```
 
@@ -149,6 +152,7 @@ docker compose watch
 | API desde Windows | `http://localhost:3000` (GET `/` devuelve `Hello World!`) |
 | API desde el teléfono | `http://<DEV_HOST_IP>:3000` |
 | Expo desde la red local | `http://<DEV_HOST_IP>:8081` |
+| Panel administrativo desde Windows | `http://localhost:5173` |
 | PostgreSQL desde Windows | `127.0.0.1:15432` o el valor de `POSTGRES_PORT` |
 | PostgreSQL desde la API | `postgres:5432` en la red de Compose |
 
@@ -185,8 +189,37 @@ inicializado; conservar el volumen y planificar esos cambios por separado.
 Los scripts actuales `pnpm db:up` y `pnpm db:down` actúan sobre **todo** Compose,
 aunque su nombre sugiera solo la base de datos. Para levantar únicamente
 PostgreSQL usar `docker compose up -d postgres`. `pnpm dev:api` y
-`pnpm dev:mobile` ejecutados en Windows arrancan procesos en el host; el flujo
+`pnpm dev:mobile` y `pnpm dev:admin` ejecutados en Windows arrancan procesos en el host; el flujo
 Docker recomendado es el descrito arriba.
+
+### Panel administrativo y estado operativo
+
+Abrir [el panel local](http://localhost:5173). El usuario aprobó React + Vite +
+TypeScript para esta aplicación separada. Usar `admin@example.test` y la
+contraseña privada de desarrollo configurada, según la
+[guía de acceso](docs/configuracion-acceso-y-pruebas.md); cuentas cliente y de
+lavandería reciben acceso denegado. Recargar la pestaña requiere volver a ingresar.
+
+US-002.03 incorpora búsqueda paginada, activación, suspensión/reactivación,
+confirmación con motivo e historial. La ficha móvil consulta el estado al volver
+a ella, al regresar a la app y cada 5 segundos mientras esté visible; conserva
+el refresco manual. La migración 011 es aditiva y el inicio de API la aplica. Los pedidos
+aún no existen; su futura creación deberá integrar el control transaccional.
+Contrato, pruebas y recorrido en [US-002.03](docs/us-002.03-estado-operativo.md).
+
+US-002.04 completa la ficha administrativa con dirección, complemento opcional y
+teléfono de contacto, conservando estado, fechas e historial. Los datos ausentes
+de lavanderías antiguas se indican como **No registrado**; el listado mantiene su
+resumen sin contactos. Solo `PLATFORM_ADMIN` puede consultar estas rutas. Contrato,
+evidencia y guía en [US-002.04](docs/us-002.04-ficha-administrativa.md).
+
+Para actualizar imágenes y usar el emulador Android desde la raíz:
+
+```powershell
+docker compose -f compose.yaml -f compose.android.yaml up -d --build
+docker compose exec api pnpm --dir apps/api db:migrate
+docker compose -f compose.yaml -f compose.android.yaml watch
+```
 
 ## Verificaciones
 
@@ -224,7 +257,7 @@ servicios ni generado builds remotos. Correo/fixtures se pueden probar en Expo G
   curso hasta validar entrega real y dispositivos; Docker y PostgreSQL 17 ya
   comprobados. Consultar
   [contrato, configuración y evidencia](docs/us-001.01-registro.md).
-- Está configurado el entorno Docker para los tres servicios, con healthcheck,
+- Está configurado el entorno Docker para los cuatro servicios, con healthcheck,
   volumen persistente y sincronización Watch. La configuración valida con
   `docker compose config --quiet`.
 - La conexión API–PostgreSQL se verificó en Docker: `/health/database` responde
@@ -235,8 +268,16 @@ servicios ni generado builds remotos. Correo/fixtures se pueden probar en Expo G
   La API protege rutas por defecto y verifica acceso por rol/membresía en los
   contratos iniciales. El modelo de lavandería aprobado usa solo `OWNER` y
   `STAFF`: el registro crea al propietario y este invita cuentas individuales
-  de staff. La migración inicial conserva el valor legado `MANAGER`; se
-  eliminará con una migración posterior al implementar el cambio, sin editar
-  una migración aplicada. Faltan permisos y funciones de negocio: catálogo,
+  de staff. La migración inicial conserva el valor legado `MANAGER`; la 007
+  ya convierte esos vínculos a `STAFF` y elimina ese valor del enum vigente,
+  sin editar la inicial. La 008 clasifica las cuentas de trabajo; aceptar una
+  invitación convierte la misma cuenta cliente a trabajo exclusivo, conserva
+  identidad/historial y revoca sesiones anteriores. US-002.01 incorpora el
+  autorregistro OWNER desde el menú lateral con confirmación irreversible,
+  formulario y ficha propia. La migración 010 y la API están verificadas; el
+  usuario aceptó el flujo Android el 2026-12-01. iOS queda diferido por falta de
+  herramientas. Ver [registro de lavandería](docs/us-002.01-registro-lavanderia.md)
+  y [modelo comercial y de cuentas](docs/decisiones-modelo-comercial.md).
+  Faltan permisos y funciones de negocio: catálogo,
   comparación, pedidos, entrega en establecimiento/domicilio, pagos y las
-  funciones de administración de lavanderías y de plataforma.
+  funciones adicionales de administración de lavanderías y de plataforma.

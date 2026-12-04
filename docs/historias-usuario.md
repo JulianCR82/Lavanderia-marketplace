@@ -88,25 +88,32 @@ Cada historia terminada debe cumplir criterios de aceptación, validar entradas 
 
 ## Épica EP-02 — Alta y control de lavanderías
 
-**Referencia padre:** US-002. **Prioridad:** P0. **Estado:** Pendiente. **Bloqueo:** reglas de estado operativo y visibilidad pública; el autorregistro con propietario automático ya está decidido.
+**Referencia padre:** US-002. **Prioridad:** P0. **Estado:** Hecha en su alcance funcional actual — 2026-12-03. US-002.01 está hecha en Android/API y US-002.03 en API/web/Android, con evidencia y confirmaciones del usuario del 2026-12-01; US-002.04 está hecha en API/web local con pruebas y recorrido directo del agente del 2026-12-03. US-002.02 está reemplazada. La visibilidad pública pertenece a US-005; despliegue administrativo e iOS conservan sus pendientes en sus ámbitos respectivos. No se declara preparación para producción ni cierre de US-014.
 
 ### US-002.01 - Registrar lavandería
 **Como** propietario de un establecimiento, **quiero** registrar mi lavandería directamente, **para** incorporarla al marketplace sin que un administrador cree previamente el establecimiento o me invite.
-**Prioridad:** P0 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** US-001.06.
+**Prioridad:** P0 · **Estado:** Hecha (alcance funcional Android/API; aceptada por el usuario el 2026-12-01) · **Esfuerzo:** Por estimar · **Depende de:** US-001.06.
 **Aceptación:** se validan los datos requeridos; cuenta y lavandería quedan asociadas atómicamente con rol `OWNER`, clasificando la cuenta como trabajo exclusivo; el propietario obtiene acceso sin invitación o aprobación administrativa previa; el alta queda auditada. El estado operativo, la visibilidad pública y la verificación comercial se definen por separado, sin impedir el alta de la relación propietaria. Ver [decisiones del modelo comercial](decisiones-modelo-comercial.md).
+
+**Alcance aprobado e implementación 2026-12-01:** acceso desde el panel lateral solo para cuentas cliente que se convierten. Nombre comercial, dirección en Bogotá y teléfono obligatorios; complemento opcional y correo de cuenta de solo lectura. Revisión previa y confirmación explícita, desmarcada inicialmente, de trabajo exclusivo irreversible y pérdida de funciones cliente. Migración 010, API, auditoría, conversión/sesión atómicas, formulario y pantalla propia implementados; sin asignación de roles/estado desde el cliente. Lint/compilación y 14 unitarias API, 113 e2e en 11 suites PostgreSQL 17, lint/tipos y 17 pruebas móvil, y exportaciones Android/iOS/web aprobados. Migración aplicada y salud API/base comprobada. Computer Use no pudo completar la revisión visual del agente; posteriormente el usuario confirmó «Listo, funciona, hice el flujo y bien» y pidió aprobar Android. Se registra aceptación funcional Android por reporte del usuario, sin inferir casos manuales específicos adicionales ni observación directa del agente. Se cierra US-002.01 en su alcance Android/API. Pruebas y aceptación iOS quedan diferidas por falta de herramientas, sin bloquear la continuidad del desarrollo. Ver [contrato y aceptación](us-002.01-registro-lavanderia.md).
 
 ### US-002.02 - Asociar responsable inicial
 **Estado:** Reemplazada por US-002.01 en la decisión del 2026-11-25; conservar este ID por trazabilidad, no planificar como trabajo independiente. El registro directo crea la relación propietaria automáticamente. La incorporación posterior de otros operadores se gestiona con US-003.01.
 
 ### US-002.03 - Controlar el estado operativo de una lavandería
 **Como** administrador, **quiero** suspender o reactivar una lavandería, **para** controlar su operación en la plataforma.
-**Prioridad:** P0 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** US-002.01.
+**Prioridad:** P0 · **Estado:** Hecha (alcance funcional API/web/Android; cierre 2026-12-01) · **Esfuerzo:** Por estimar · **Depende de:** US-002.01.
 **Aceptación:** solo administrador autorizado cambia el estado operativo; una lavandería suspendida no recibe pedidos nuevos; pedidos existentes siguen consultables según política; se guarda actor, motivo y fecha. El control operativo no condiciona el registro inicial ni la relación automática del propietario.
+
+**Decisión aprobada 2026-12-01:** administrador activa `PENDING → ACTIVE`; luego suspende/reactiva entre `ACTIVE` y `SUSPENDED`. Se conservan consulta y gestión del equipo con sus permisos existentes. Panel separado React + Vite + TypeScript. Implementación y evidencia en [US-002.03](us-002.03-estado-operativo.md). iOS diferido por decisión del usuario.
+
+**Cierre funcional 2026-12-01:** pruebas técnicas de permisos, transiciones, auditoría, conservación del acceso, concurrencia e idempotencia aprobadas; el usuario confirmó la suspensión web y el refresco automático Android sin reiniciar la app tras las correcciones. Con esta evidencia se cierra el alcance actual, sin atribuir pruebas manuales individuales adicionales. El control transaccional de admisión está implementado y probado; conectarlo con la futura creación real de pedidos queda expresamente en US-006.04, pues ese módulo aún no existe. No se acredita validación iOS ni cierre de EP-02 o US-014.
 
 ### US-002.04 — Consultar ficha y estado de lavandería
 **Como** administrador, **quiero** ver datos y estado de una lavandería, **para** gestionar su incorporación y soporte.
-**Prioridad:** P1 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** US-002.01, US-014.01.
-**Aceptación:** la búsqueda no expone credenciales; se muestran estado y datos operativos necesarios; acceso queda restringido a administradores autorizados.
+**Prioridad:** P1 · **Estado:** Hecha (alcance funcional local API/web; verificada el 2026-12-03) · **Esfuerzo:** Por estimar · **Depende de:** US-002.01 y la base local de US-014.01, disponible desde US-002.03. US-014.01 conserva pendiente su despliegue productivo; esta entrega no la cierra.
+**Aceptación concretada según el plan solicitado:** búsqueda por nombre con filtro de estado y paginación, sin contactos ni credenciales en resultados; detalle con nombre, dirección, complemento opcional, teléfono, estado, fechas e historial existente; datos históricos ausentes indicados sin inventarlos; solo administradores autorizados con sesión vigente; carga/error/reintento y datos de la lavandería seleccionada preservados al actualizar o cambiar estado. No incluye edición de datos ni publicación para clientes.
+**Implementación y evidencia 2026-12-03:** consulta parametrizada y tipos separados de resumen/detalle; componente de datos del establecimiento en el panel; sin migración ni dependencias nuevas. Lint/compilación y 14 unitarias API, 139 e2e en 13 suites PostgreSQL 17, y lint/tipos/build con 16 pruebas DOM/HTTP del panel aprobados. Recorrido directo del agente con API real y datos sintéticos aislados: ingreso, búsqueda, ficha completa/histórica, activación e historial con contactos conservados. No acredita aceptación manual del usuario, modo claro, anchos pequeños, lectores de pantalla ni despliegue. Contrato y guía en [US-002.04](us-002.04-ficha-administrativa.md).
 
 ## Épica EP-03 — Miembros y aislamiento multi-lavandería
 
@@ -208,8 +215,8 @@ Cada historia terminada debe cumplir criterios de aceptación, validar entradas 
 
 ### US-006.04 — Confirmar solicitud con protección ante reintentos
 **Como** cliente, **quiero** enviar la solicitud y recibir confirmación, **para** saber que fue registrada una sola vez.
-**Prioridad:** P1 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** US-006.03.
-**Aceptación:** servidor crea pedido con snapshot; petición repetida con misma clave idempotente no duplica; respuesta incluye identificador y estado inicial.
+**Prioridad:** P1 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** US-006.03, US-002.03.
+**Aceptación:** servidor crea pedido con snapshot; petición repetida con misma clave idempotente no duplica; respuesta incluye identificador y estado inicial. Integra `LaundryOperationsService.assertCanReceiveNewOrders` dentro de la misma transacción y PoolClient que inserta el pedido: solo admite `ACTIVE` y serializa con la suspensión; probar rechazo de `PENDING`/`SUSPENDED` y la carrera con un cambio administrativo. Las consultas de pedidos existentes conservan su autorización y no usan ese control de admisión.
 
 ### US-006.05 — Consultar mis pedidos
 **Como** cliente, **quiero** ver la lista y detalle de mis pedidos, **para** seguir cada servicio contratado.
@@ -377,16 +384,16 @@ Cada historia terminada debe cumplir criterios de aceptación, validar entradas 
 
 ## Épica EP-13 — Panel administrativo y atención
 
-**Referencia padre:** US-014. **Prioridad:** P1. **Estado:** Bloqueada por tecnología web y permisos de administración.
+**Referencia padre:** US-014. **Prioridad:** P1. **Estado:** En curso; base del panel incorporada para US-002.03. Las demás capacidades conservan sus dependencias.
 
 ### US-014.01 — Definir y crear cliente web administrativo
 **Como** equipo de producto, **quiero** elegir framework y despliegue del panel, **para** mantener una aplicación web independiente que use la API compartida.
-**Prioridad:** P0 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** — · **Bloqueo:** selección tecnológica del usuario.
+**Prioridad:** P0 · **Estado:** En curso · **Esfuerzo:** Por estimar · **Depende de:** —. React + Vite + TypeScript aprobado el 2026-12-01; base local en `apps/admin` como soporte de US-002.03. Despliegue productivo pendiente de selección.
 **Aceptación:** decisión documenta compatibilidad, mantenimiento y autenticación; panel no replica reglas de negocio; no comparte secretos de servidor con móvil.
 
 ### US-014.02 — Acceder al panel con rol administrador
 **Como** administrador, **quiero** ingresar al panel, **para** supervisar la plataforma con permisos restringidos.
-**Prioridad:** P1 · **Estado:** Pendiente · **Esfuerzo:** Por estimar · **Depende de:** US-001.06, US-014.01.
+**Prioridad:** P1 · **Estado:** En curso · **Esfuerzo:** Por estimar · **Depende de:** US-001.06, US-014.01. Login y sesión opaca en memoria implementados como soporte de US-002.03; aceptación manual y despliegue pendientes.
 **Aceptación:** usuario no administrador recibe acceso denegado en API; sesión tiene expiración; acciones críticas requieren confirmación y quedan auditadas.
 
 ### US-014.03 — Buscar y revisar operación
@@ -407,8 +414,8 @@ Cada historia terminada debe cumplir criterios de aceptación, validar entradas 
 ## Decisiones que bloquean historias
 
 1. Método de autenticación, verificación de registro, proveedor de correo y duración inicial/revocación de sesiones resueltos en [decisiones oficiales](decisiones-autenticacion.md). US-001.01 está implementada con Resend; dominio/remitente propios están diferidos para distribución por decisión del usuario y no bloquean el desarrollo actual; las validaciones restantes conservan su estado. US-001.03 queda hecha con evidencia técnica y recorrido web/Android confirmado por el usuario; iOS y distribución siguen pendientes. US-001.02 tiene duración absoluta de siete días sin renovación deslizante; sus pendientes concretos de validación y dependencia se detallan en la historia, sin reabrir esa decisión.
-2. El autorregistro de lavanderías con propietario automático está decidido. Las reglas de estado operativo/visibilidad y las facultades administrativas restantes bloquean el alcance correspondiente de US-002 y US-014.
-3. Framework del panel web: bloquea US-014.01 en adelante.
+2. El autorregistro de lavanderías con propietario automático y las transiciones operativas de US-002.03 están decididos. La visibilidad pública y facultades administrativas adicionales se concretan en sus historias.
+3. React + Vite + TypeScript elegido para el panel el 2026-12-01; falta seleccionar despliegue productivo de US-014.01. No bloquea su desarrollo local.
 4. Unidades, mínimos, precisión y redondeo del catálogo/peso: bloquea precio final de US-004, US-012 y US-013.
 5. Capacidad, simultaneidad, ventanas y reprogramación: bloquea US-008.
 6. Zonas, geocodificación, tarifas y ventanas de domicilio: bloquea US-010.

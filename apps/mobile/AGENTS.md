@@ -66,6 +66,15 @@ Estas reglas son archivos persistentes que deben leerse al comenzar otra sesión
 no implican carga automática de todas las skills. Auditoría y límites actuales en
 `docs/diseno-mobile.md` desde la raíz del repositorio. Apple continúa diferido.
 
+### Validación por plataforma — 2026-12-01
+
+Por decisión expresa del usuario, las pruebas y aceptación funcional iOS quedan
+diferidas por falta de herramientas. Conservar compatibilidad y sus pendientes,
+sin bloquear el desarrollo ni el cierre del alcance Android cuando existan
+verificación técnica y aceptación manual reales. No inferir pruebas iOS de una
+exportación o de la aprobación Android. US-002.01 fue aceptada en Android por
+reporte del usuario el 2026-12-01; el contrato conserva la evidencia y sus límites.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
@@ -109,4 +118,6 @@ Docs: https://docs.expo.dev/eas/index.md
 ## Roles del marketplace
 
 - Los roles de lavandería son únicamente `OWNER` y `STAFF`, con cuentas individuales. El propietario administra su lavandería e invita al personal como `STAFF`; el staff solo ve las funciones que la API le autorice.
+- Seguir `docs/decisiones-modelo-comercial.md`: aceptar la invitación con confirmación convierte la misma cuenta cliente a trabajo exclusivo (`accountKind: LAUNDRY`), conserva correo/credenciales/historial y revoca sesiones anteriores. No exigir otra cuenta/correo ni ofrecer un selector para volver a cliente; comprobar `accountKind` además del rol de plataforma.
+- La plataforma obtiene una comisión por cada pago de servicio que recibe la lavandería; la tasa global la configura `PLATFORM_ADMIN`. No diseñar cobros de membresía/suscripción ni otra comisión por liquidar o retirar esos mismos fondos. Los vínculos de lavandería solo representan permisos; la implementación financiera sigue pendiente.
 - No implementar interfaces ni lógica para `MANAGER`. No confundir roles de lavandería con `CUSTOMER`/`PLATFORM_ADMIN`; el cliente nunca decide permisos y ocultar controles no sustituye la autorización del backend.

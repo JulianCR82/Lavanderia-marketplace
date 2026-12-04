@@ -138,45 +138,60 @@ export class RecoveryService {
         code: 'PASSWORD_MISMATCH',
         message: 'Las contraseñas no coinciden.',
       });
-    const passwordHash = await this.crypto.hashPassword(input.password);
-    const valid = await this.store.locked(async (client) => {
-      const { rows } = await client.query<RecoveryChallenge>(
-        `SELECT * FROM password_recovery_challenges WHERE grant_digest=$1
-     AND consumed_at IS NULL AND grant_expires_at>now() FOR UPDATE`,
-        [this.crypto.digest('password-reset-grant', input.resetToken)],
-      );
-      const found = rows[0];
-      if (!found?.account_id) return false;
-      // Lock the credential also used by password login. A stale verified password
-      // cannot mint a session after this transaction changes the credential.
-      const credential = await client.query<{ password_hash: string }>(
-        'SELECT password_hash FROM account_credentials WHERE account_id=$1 FOR UPDATE',
-        [found.account_id],
-      );
-      if (credential.rows[0]?.password_hash !== found.credential_hash)
-        return false;
-      await client.query(
-        'UPDATE account_credentials SET password_hash=$2 WHERE account_id=$1',
-        [found.account_id, passwordHash],
-      );
-      await client.query(
-        'UPDATE auth_sessions SET revoked_at=now() WHERE account_id=$1 AND revoked_at IS NULL',
-        [found.account_id],
-      );
-      await client.query(
-        "UPDATE password_recovery_challenges SET consumed_at=now(),grant_digest=NULL,grant_expires_at=NULL,credential_hash=NULL,otp_digest=repeat('0',64) WHERE account_id=$1",
-        [found.account_id],
-      );
-      await client.query(
-        'INSERT INTO password_recovery_notifications(id,account_id) VALUES($1,$2)',
-        [randomUUID(), found.account_id],
-      );
-      await client.query(
-        "INSERT INTO account_security_events(account_id,action) VALUES($1,'PASSWORD_RESET')",
-        [found.account_id],
-      );
-      return true;
-    });
+    this.crypto.validatePassword(input.password);
+    const grantDigest = this.crypto.digest(
+      'password-reset-grant',
+      input.resetToken,
+    );
+    const reservationId = randomUUID();
+    if (!(await this.store.reserveReset(grantDigest, reservationId)))
+      this.invalid();
+    let valid = false;
+    try {
+      const passwordHash = await this.crypto.hashPassword(input.password);
+      valid = await this.store.locked(async (client) => {
+        const { rows } = await client.query<RecoveryChallenge>(
+          `SELECT * FROM password_recovery_challenges WHERE grant_digest=$1
+     AND consumed_at IS NULL AND grant_expires_at>now()
+     AND reset_reservation_id=$2 AND reset_reserved_until>now() FOR UPDATE`,
+          [grantDigest, reservationId],
+        );
+        const found = rows[0];
+        if (!found?.account_id) return false;
+        // Lock the credential also used by password login. A stale verified password
+        // cannot mint a session after this transaction changes the credential.
+        const credential = await client.query<{ password_hash: string }>(
+          'SELECT password_hash FROM account_credentials WHERE account_id=$1 FOR UPDATE',
+          [found.account_id],
+        );
+        if (credential.rows[0]?.password_hash !== found.credential_hash)
+          return false;
+        await client.query(
+          'UPDATE account_credentials SET password_hash=$2 WHERE account_id=$1',
+          [found.account_id, passwordHash],
+        );
+        await client.query(
+          'UPDATE auth_sessions SET revoked_at=now() WHERE account_id=$1 AND revoked_at IS NULL',
+          [found.account_id],
+        );
+        await client.query(
+          "UPDATE password_recovery_challenges SET consumed_at=now(),grant_digest=NULL,grant_expires_at=NULL,credential_hash=NULL,otp_digest=repeat('0',64),reset_reservation_id=NULL,reset_reserved_until=NULL WHERE account_id=$1",
+          [found.account_id],
+        );
+        await client.query(
+          'INSERT INTO password_recovery_notifications(id,account_id) VALUES($1,$2)',
+          [randomUUID(), found.account_id],
+        );
+        await client.query(
+          "INSERT INTO account_security_events(account_id,action) VALUES($1,'PASSWORD_RESET')",
+          [found.account_id],
+        );
+        return true;
+      });
+    } finally {
+      // Compare ownership so a late failure cannot release a newer reservation.
+      if (!valid) await this.store.releaseReset(grantDigest, reservationId);
+    }
     if (!valid) this.invalid();
     this.delivery.notifyChanged();
     return {
