@@ -8,6 +8,7 @@
 **/.env.*
 **/*.log
 **/*.tsbuildinfo
+artifacts
 # CNG outputs and local signing files are not needed by API or Metro images.
 apps/mobile/android
 apps/mobile/ios

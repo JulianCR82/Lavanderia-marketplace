@@ -14,6 +14,8 @@ export interface RecoveryChallenge {
   grant_digest: string | null;
   grant_expires_at: Date | null;
   consumed_at: Date | null;
+  reset_reservation_id: string | null;
+  reset_reserved_until: Date | null;
 }
 @Injectable()
 export class RecoveryStore {
@@ -44,5 +46,40 @@ export class RecoveryStore {
         [id],
       )
     ).rows[0];
+  }
+
+  async reserveReset(
+    grantDigest: string,
+    reservationId: string,
+  ): Promise<boolean> {
+    return this.locked(async (client) => {
+      const result = await client.query(
+        `UPDATE password_recovery_challenges AS challenge
+         SET reset_reservation_id=$2, reset_reserved_until=now()+interval '1 minute'
+         FROM account_credentials AS credential
+         WHERE challenge.grant_digest=$1 AND challenge.consumed_at IS NULL
+           AND challenge.grant_expires_at>now()
+           AND (challenge.reset_reserved_until IS NULL OR challenge.reset_reserved_until<=now())
+           AND credential.account_id=challenge.account_id
+           AND credential.password_hash=challenge.credential_hash
+         RETURNING challenge.id`,
+        [grantDigest, reservationId],
+      );
+      return result.rowCount === 1;
+    });
+  }
+
+  async releaseReset(
+    grantDigest: string,
+    reservationId: string,
+  ): Promise<void> {
+    await this.locked(async (client) => {
+      await client.query(
+        `UPDATE password_recovery_challenges
+         SET reset_reservation_id=NULL, reset_reserved_until=NULL
+         WHERE grant_digest=$1 AND reset_reservation_id=$2`,
+        [grantDigest, reservationId],
+      );
+    });
   }
 }

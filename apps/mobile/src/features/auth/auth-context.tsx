@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import { apiRequest, ApiError } from "@/lib/api";
+import { apiRequest, ApiError, isSessionInvalid } from "@/lib/api";
 import { Profile, SessionGrant } from "./auth.types";
 import { tokenStore } from "./token-store";
 import { createSessionMonitor } from "./session-monitor";
@@ -19,6 +19,10 @@ interface AuthValue {
   error: string;
   complete: (grant: SessionGrant) => Promise<void>;
   request: <T>(path: string, body?: object, method?: string) => Promise<T>;
+  changeSession: <T extends SessionGrant>(
+    path: string,
+    body: object,
+  ) => Promise<T>;
   logout: () => Promise<void>;
   revokeSession: (id: string, isCurrent: boolean) => Promise<void>;
   restore: () => Promise<void>;
@@ -32,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const token = useRef<string | null>(null);
   const revision = useRef(0);
+  const changingSession = useRef(false);
   const storageQueue = useRef<Promise<void>>(Promise.resolve());
 
   // Keychain operations are serialized so a delayed old clear cannot erase a new login.
@@ -70,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(account);
     } catch (cause) {
       if (revision.current !== version) return;
-      if (cause instanceof ApiError && cause.status === 401) {
+      if (isSessionInvalid(cause)) {
         token.current = null;
         setProfile(null);
         await persist(async () => {
@@ -98,6 +103,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const request = useCallback(
     async <T,>(path: string, body?: object, method?: string): Promise<T> => {
+      if (changingSession.current)
+        throw new ApiError(
+          "Estamos actualizando tu cuenta. Espera un momento.",
+          "SESSION_CHANGING",
+        );
       const expected = token.current;
       const version = revision.current;
       try {
@@ -114,11 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           );
         return result;
       } catch (cause) {
-        if (
-          cause instanceof ApiError &&
-          cause.code === "SESSION_INVALID" &&
-          revision.current === version
-        )
+        if (isSessionInvalid(cause) && revision.current === version)
           await forget(expected);
         throw cause;
       }
@@ -129,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!profile?.id) return;
     const monitor = createSessionMonitor(async () => {
-      if (!token.current) return;
+      if (!token.current || changingSession.current) return;
       const account = await request<Profile>("/auth/me");
       setProfile((current) => (current?.id === account.id ? account : current));
     });
@@ -150,26 +156,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function complete(grant: SessionGrant) {
     const version = ++revision.current;
-    const account = await apiRequest<Profile>(
-      "/auth/me",
-      undefined,
-      grant.sessionToken,
-    );
-    if (revision.current !== version) return;
     token.current = grant.sessionToken;
+    let saved = false;
     try {
+      // Persist a server-issued replacement before another network call. Its
+      // predecessor may already be revoked, so a lost /me response must be retryable.
       await persist(async () => {
         if (revision.current === version)
           await tokenStore.write(grant.sessionToken);
+        if (revision.current === version) saved = true;
       });
+      if (revision.current !== version) return;
+      const account = await apiRequest<Profile>(
+        "/auth/me",
+        undefined,
+        grant.sessionToken,
+      );
+      if (revision.current !== version) return;
+      setProfile(account);
+      setLoading(false);
+      setError("");
     } catch (cause) {
-      await forget(grant.sessionToken);
+      if (revision.current !== version) return;
+      if (!saved || isSessionInvalid(cause)) await forget(grant.sessionToken);
+      else {
+        setProfile(null);
+        setError(
+          "No pudimos recuperar tu cuenta. Revisa tu conexión y vuelve a intentar.",
+        );
+      }
+      setLoading(false);
       throw cause;
     }
-    if (revision.current !== version) return;
-    setProfile(account);
-    setLoading(false);
-    setError("");
+  }
+
+  async function changeSession<T extends SessionGrant>(
+    path: string,
+    body: object,
+  ): Promise<T> {
+    if (changingSession.current)
+      throw new ApiError(
+        "Estamos actualizando tu cuenta. Espera un momento.",
+        "SESSION_CHANGING",
+      );
+    changingSession.current = true;
+    const expected = token.current;
+    const version = ++revision.current;
+    try {
+      const result = await apiRequest<T>(path, body, expected ?? undefined);
+      if (revision.current !== version || token.current !== expected)
+        throw new ApiError(
+          "Tu sesión cambió. Vuelve a iniciar sesión.",
+          "SESSION_CHANGED",
+        );
+      await complete(result);
+      return result;
+    } catch (cause) {
+      if (isSessionInvalid(cause) && revision.current === version)
+        await forget(expected);
+      throw cause;
+    } finally {
+      changingSession.current = false;
+    }
   }
 
   async function logout() {
@@ -199,6 +247,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error,
         complete,
         request,
+        changeSession,
         logout,
         revokeSession,
         restore,

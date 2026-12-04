@@ -94,6 +94,27 @@ services:
           target: /workspace/apps/mobile/assets
           initial_sync: true
 
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    init: true
+    working_dir: /workspace/apps/admin
+    command: ["pnpm", "dev"]
+    environment:
+      API_PROXY_TARGET: http://api:3000
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      api:
+        condition: service_started
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/admin/src
+          target: /workspace/apps/admin/src
+          initial_sync: true
+
 volumes:
   postgres_data:
   expo_cli_state:

@@ -19,7 +19,7 @@ export class RegistrationCrypto {
 
   constructor(private readonly config: RegistrationConfig) {}
 
-  async hashPassword(password: string): Promise<string> {
+  validatePassword(password: string): void {
     const length = Array.from(password).length;
     if (length < 15 || length > 128) {
       throw new BadRequestException({
@@ -34,6 +34,10 @@ export class RegistrationCrypto {
         message: 'Esta contraseña es común o comprometida. Elige otra.',
       });
     }
+  }
+
+  async hashPassword(password: string): Promise<string> {
+    this.validatePassword(password);
     return hash(password, {
       type: argon2id,
       memoryCost: 19456,

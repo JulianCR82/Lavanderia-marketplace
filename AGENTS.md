@@ -46,6 +46,8 @@ instrucciones existentes; no modifican las reglas globales ni otros proyectos.
   PostgreSQL se accede con `pg` mediante `DatabaseService`; no hay ORM elegido.
 - `apps/mobile`: React Native, Expo SDK 58, TypeScript y Expo Router; rutas en
   `src/app/`. Respetar además las instrucciones de `apps/mobile/AGENTS.md`.
+- `apps/admin`: React + Vite + TypeScript, elegido el 2026-12-01. Panel separado;
+  respetar `apps/admin/AGENTS.md`. Consume las reglas de la API existente.
 - PostgreSQL 17; monorepo pnpm **12.21.0** con aplicaciones en `apps/*`.
 - Windows 11, Docker Desktop con contenedores Linux y Compose Watch.
   `Dockerfile.dev` usa Node 24.14.0 e instala las dependencias con pnpm.
@@ -74,7 +76,9 @@ docker compose logs --tail 100 api mobile
 docker compose down
 ```
 
-Watch sincroniza solo `apps/api/src`, `apps/mobile/src` y `apps/mobile/assets`.
+Watch sincroniza `apps/api/src`, `apps/api/migrations`, `apps/mobile/src`,
+`apps/mobile/assets` y `apps/admin/src`. Sincronizar una migración no la ejecuta: aplicar las
+pendientes con `docker compose exec api pnpm --dir apps/api db:migrate`.
 Para dependencias, lockfile o configuración fuera de esas rutas, reconstruir y
 recrear los servicios afectados; reiniciar Watch. Los archivos del repositorio
 son la referencia: no dejar cambios únicamente dentro de un contenedor.
@@ -93,6 +97,11 @@ docker compose exec api pnpm --dir apps/api test:e2e --runInBand
 # Móvil: lint y tipos; validar también las pantallas afectadas en dispositivo.
 docker compose exec mobile pnpm lint
 docker compose exec mobile pnpm exec tsc --noEmit
+
+# Panel administrativo: lint, pruebas DOM/HTTP, tipos y build.
+docker compose exec admin pnpm lint
+docker compose exec admin pnpm test
+docker compose exec admin pnpm build
 ```
 
 El móvil tiene configuración ESLint propia y dependencias compatibles instaladas
@@ -131,7 +140,19 @@ o bloqueadas sin afirmar que pasaron.
   Aceptar una invitación `STAFF` con confirmación convierte la misma cuenta de
   cliente a trabajo exclusivo, conserva identidad/historial y revoca sesiones;
   no exige otro correo ni permite alternar cliente/trabajo. La migración 008
-  persiste esta clasificación. El autorregistro `OWNER` sigue pendiente.
+  persiste esta clasificación. US-002.01 implementa el autorregistro `OWNER`
+  desde el panel lateral para cuentas cliente, con confirmación irreversible,
+  conservación de identidad e historial y reemplazo de sesiones. El usuario aceptó
+  el flujo Android el 2026-12-01; consultar `docs/us-002.01-registro-lavanderia.md`.
+- US-002.03 permite a `PLATFORM_ADMIN` activar `PENDING → ACTIVE`, suspender y
+  reactivar `ACTIVE ↔ SUSPENDED` con confirmación, motivo, versión e historial.
+  Conservar permisos de consulta/equipo; no usar el control de admisión para
+  bloquearlos. La futura creación de pedidos debe usar `LaundryOperationsService`
+  dentro de su transacción. Ver `docs/us-002.03-estado-operativo.md`.
+- Por decisión del usuario del 2026-12-01, las pruebas y aceptación funcional de
+  iOS quedan diferidas por falta de herramientas. Se puede cerrar el alcance
+  Android con evidencia técnica y aceptación manual reales, conservando el pendiente
+  iOS sin bloquear el desarrollo. Una exportación no acredita una prueba en iOS.
 - El ingreso de la plataforma es una comisión por cada pago de un servicio que
   recibe la lavandería, con una tasa global configurable por `PLATFORM_ADMIN`.
   No hay cobro de membresía/suscripción comercial; `laundry_memberships` solo

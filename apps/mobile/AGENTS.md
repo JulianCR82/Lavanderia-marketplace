@@ -66,6 +66,15 @@ Estas reglas son archivos persistentes que deben leerse al comenzar otra sesión
 no implican carga automática de todas las skills. Auditoría y límites actuales en
 `docs/diseno-mobile.md` desde la raíz del repositorio. Apple continúa diferido.
 
+### Validación por plataforma — 2026-12-01
+
+Por decisión expresa del usuario, las pruebas y aceptación funcional iOS quedan
+diferidas por falta de herramientas. Conservar compatibilidad y sus pendientes,
+sin bloquear el desarrollo ni el cierre del alcance Android cuando existan
+verificación técnica y aceptación manual reales. No inferir pruebas iOS de una
+exportación o de la aprobación Android. US-002.01 fue aceptada en Android por
+reporte del usuario el 2026-12-01; el contrato conserva la evidencia y sus límites.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:

@@ -14,10 +14,20 @@
 ## Registro de lavanderías
 
 - La lavandería puede iniciar su registro sin que el administrador de plataforma cree previamente el establecimiento o envíe una invitación.
-- La cuenta que registra la lavandería queda asociada como `OWNER` y se clasifica como cuenta de trabajo exclusiva. El autorregistro OWNER sigue pendiente de US-002.01. No requiere una invitación o aprobación administrativa previa para establecer esa relación.
+- La cuenta que registra la lavandería queda asociada como `OWNER` y se clasifica como cuenta de trabajo exclusiva. US-002.01 está hecha en el alcance funcional Android/API, aceptado por el usuario el 2026-12-01; iOS queda diferido por falta de herramientas. No requiere una invitación o aprobación administrativa previa para establecer esa relación.
+- Alcance aprobado el 2026-12-01: solo una cuenta cliente puede realizar esta alta inicial. La entrada está en el panel lateral. Se exige confirmar expresamente que perderá las funciones de cliente y que la conversión a trabajo no podrá deshacerse; la confirmación no está marcada por defecto. OWNER/STAFF existentes y cuentas de administración no usan este registro.
+- Formulario aprobado: nombre comercial, dirección en Bogotá y teléfono de contacto obligatorios; complemento de dirección opcional y correo de la cuenta de solo lectura. Se conserva el estado inicial técnico `PENDING`, sin condicionar el acceso del propietario a aprobación. Contrato, auditoría y límites de validación en [US-002.01](us-002.01-registro-lavanderia.md).
 - La asociación cuenta-lavandería se conserva en el modelo interno de permisos para que la API pueda comprobar propietario, roles y aislamiento entre establecimientos. Por tanto, el alta no requiere una membresía preexistente, aunque el sistema crea la relación propietaria como parte del registro.
 - La cuenta propietaria podrá invitar a otros miembros bajo las historias de EP-03. Los roles de esos miembros no conceden acceso a otras lavanderías.
-- El estado operativo, la visibilidad pública y los requisitos de verificación comercial son asuntos separados del alta del propietario y deben precisarse antes de implementar sus flujos.
+- El estado operativo, la visibilidad pública y los requisitos de verificación comercial son asuntos separados del alta del propietario. Las transiciones operativas se resolvieron el 2026-12-01; la visibilidad y requisitos adicionales conservan sus decisiones pendientes.
+
+## Estado operativo y panel — Aprobado 2026-12-01
+
+- Solo `PLATFORM_ADMIN` activa una lavandería recién registrada (`PENDING → ACTIVE`), la suspende (`ACTIVE → SUSPENDED`) o la reactiva (`SUSPENDED → ACTIVE`). No se regresa a `PENDING`.
+- `PENDING` y `SUSPENDED` no admiten pedidos nuevos. Se conserva la consulta y la gestión del equipo según los permisos existentes: la suspensión no crea permisos STAFF, elimina membresías ni convierte cuentas.
+- Cada cambio exige confirmación y motivo; guarda administrador, fecha, estados anterior/nuevo y versiones. Los reintentos no duplican el cambio y una versión desactualizada exige revisar de nuevo.
+- El panel será una aplicación independiente React + Vite + TypeScript que consume la API existente. La sesión opaca queda solo en memoria de la pestaña; recargar exige ingresar de nuevo. Desarrollo local mediante Compose; despliegue productivo pendiente.
+- Contrato e integración pendiente con pedidos en [US-002.03](us-002.03-estado-operativo.md).
 
 ## Roles de cada lavandería
 

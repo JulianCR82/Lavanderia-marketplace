@@ -25,13 +25,20 @@ export class RegistrationService {
   ) {}
 
   async start(input: StartRegistrationDto, ip: string) {
+    this.crypto.validatePassword(input.password);
+    // Reserve in a short transaction before paying the Argon2 cost. Failed work
+    // keeps its reservation, just like an uncertain email delivery.
+    await this.store.locked(async (client) => {
+      if (await this.store.emailExists(client, input.email)) this.duplicate();
+      await this.limits.reserveSend(client, input.email, ip);
+    });
     const passwordHash = await this.crypto.hashPassword(input.password);
     const id = randomUUID();
     const code = this.crypto.code();
     const expires = new Date(Date.now() + this.config.otpLifetimeMs);
     await this.store.locked(async (client) => {
+      // Another flow may have verified this contact while hashing was in flight.
       if (await this.store.emailExists(client, input.email)) this.duplicate();
-      await this.limits.reserveSend(client, input.email, ip);
       // A new flow gets its own credential and proof; it never replaces another flow.
       await client.query(
         `INSERT INTO registration_challenges(id,email,password_hash,otp_digest,expires_at)
